@@ -1,0 +1,29 @@
+[package]
+name = "rsfont-infra"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+rsfont-core = { workspace = true }
+thiserror = { workspace = true }
+serde_json = { workspace = true }
+blake3 = { workspace = true }
+skrifa = { workspace = true }
+read-fonts = { workspace = true }
+swash = { workspace = true }
+rusqlite = { workspace = true }
+directories = { workspace = true }
+flate2 = { workspace = true }
+woff2-patched = { workspace = true }
+walkdir = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

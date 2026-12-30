@@ -1,0 +1,30 @@
+[package]
+name = "rsfont"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "rsfont"
+path = "src/main.rs"
+
+[dependencies]
+rsfont-core = { workspace = true }
+rsfont-infra = { workspace = true }
+rsfont-app = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+egui_extras = { workspace = true }
+fluent-templates = { workspace = true }
+fluent-bundle = { workspace = true }
+unic-langid = { workspace = true }
+
+[dev-dependencies]
+egui_kittest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

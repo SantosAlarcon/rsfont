@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rsfont-core",
+    "crates/rsfont-infra",
+    "crates/rsfont-app",
+    "apps/rsfont",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+authors = ["RsFont contributors"]
+repository = "https://example.invalid/rsfont"
+
+[workspace.dependencies]
+rsfont-core = { path = "crates/rsfont-core" }
+rsfont-infra = { path = "crates/rsfont-infra" }
+rsfont-app = { path = "crates/rsfont-app" }
+
+# Core / shared
+thiserror = "2.0.27"
+serde = { version = "1.0.230", features = ["derive"] }
+blake3 = "1.8.9"
+
+# Infra
+skrifa = "0.50.0"
+read-fonts = "0.47.0"
+swash = "0.2.11"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde_json = "1.0.157"
+directories = "6.0.0"
+flate2 = "1.2.0"
+woff2-patched = "0.4.0"
+walkdir = "3.1.1"
+tracing = "0.1.45"
+
+# GUI
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = "0.38.1"
+egui_extras = "0.38.1"
+fluent-templates = "0.15.1"
+fluent-bundle = "0.16.0"
+unic-langid = "0.9.6"
+
+# Dev
+tempfile = "3.27.0"
+egui_kittest = { version = "0.38.1", features = ["eframe"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+doc_markdown = "allow"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
