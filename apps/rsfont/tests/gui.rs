@@ -14,6 +14,7 @@ use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use rsfont::app::RsFontApp;
+use rsfont::theme::{self, ThemeMode};
 use rsfont::worker::{Request, Response, Snapshot, WorkerHandle};
 use rsfont_app::{AppError, RsFontService, ScanDirError};
 use rsfont_core::{
@@ -33,7 +34,10 @@ const WAIT_TIMEOUT: Duration = Duration::from_secs(15);
 fn build_harness(app: RsFontApp) -> TestHarness {
     Harness::builder()
         .with_size((1280.0, 820.0))
-        .build_eframe(move |_cc| app)
+        .build_eframe(move |cc| {
+            theme::configure(&cc.egui_ctx, ThemeMode::System);
+            app
+        })
 }
 
 fn step_until(harness: &mut TestHarness, mut condition: impl FnMut(&TestHarness) -> bool) {
@@ -277,8 +281,8 @@ fn selecting_a_face_shows_details_and_drives_install_uninstall() {
             assert_eq!(id, 1);
             assert_eq!(spec.path, PathBuf::from("/fonts/Lato-Regular.ttf"));
             assert!(
-                (spec.size_px - 36.0).abs() < 0.001,
-                "preview size should default to 36 px, got {}",
+                (spec.size_px - 52.0).abs() < 0.001,
+                "preview size should default to 52 px, got {}",
                 spec.size_px
             );
         }
@@ -799,4 +803,116 @@ fn end_to_end_scan_install_and_uninstall_with_real_worker() {
             .query_by_label("1 file · 1 face · 0 installed")
             .is_some()
     );
+}
+
+#[test]
+fn theme_mode_switches_and_relocalizes() {
+    let mut ui = ChannelUi::new();
+
+    assert!(ui.harness.query_by_label("Theme").is_some());
+    assert!(ui.harness.query_by_label("System").is_some());
+
+    ui.harness.get_by_label("Dark").click();
+    ui.harness.run_steps(2);
+    assert_eq!(ui.harness.ctx.theme(), eframe::egui::Theme::Dark);
+
+    ui.harness.get_by_label("Light").click();
+    ui.harness.run_steps(2);
+    assert_eq!(ui.harness.ctx.theme(), eframe::egui::Theme::Light);
+
+    ui.harness.get_by_label("Español").click();
+    ui.harness.run_steps(2);
+    assert!(ui.harness.query_by_label("Tema").is_some());
+    assert!(ui.harness.query_by_label("Oscuro").is_some());
+    assert!(ui.harness.query_by_label("Sistema").is_some());
+
+    ui.harness.get_by_label("Oscuro").click();
+    ui.harness.run_steps(2);
+    assert_eq!(ui.harness.ctx.theme(), eframe::egui::Theme::Dark);
+}
+
+#[test]
+fn preview_presets_replace_the_sample_text() {
+    let mut ui = ChannelUi::new();
+    ui.expect_initial_refresh();
+    ui.send_snapshot(vec![lato_face()], Vec::new());
+
+    ui.harness.get_by_label("Lato").click();
+    ui.harness.run_steps(3);
+    match ui.next_request() {
+        Request::RenderPreview { spec, .. } => {
+            assert_eq!(spec.text, "The quick brown fox jumps over the lazy dog");
+        }
+        other => panic!("expected RenderPreview, got {other:?}"),
+    }
+
+    ui.harness
+        .get_by_role_and_label(Role::Button, "Alphabet")
+        .click();
+    ui.harness.run_steps(3);
+    match ui.next_request() {
+        Request::RenderPreview { spec, .. } => {
+            assert!(
+                spec.text.contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+                "alphabet preset should reach the renderer, got {:?}",
+                spec.text
+            );
+        }
+        other => panic!("expected RenderPreview after preset, got {other:?}"),
+    }
+
+    ui.harness
+        .get_by_role_and_label(Role::Button, "Numbers")
+        .click();
+    ui.harness.run_steps(3);
+    match ui.next_request() {
+        Request::RenderPreview { spec, .. } => {
+            assert!(spec.text.starts_with("0123456789"));
+        }
+        other => panic!("expected RenderPreview after Numbers, got {other:?}"),
+    }
+}
+
+#[test]
+fn resetting_axes_restores_axis_defaults() {
+    let mut ui = ChannelUi::new();
+    ui.expect_initial_refresh();
+    ui.send_snapshot(vec![work_sans_face()], Vec::new());
+
+    ui.harness.get_by_label("Work Sans").click();
+    ui.harness.run_steps(3);
+    match ui.next_request() {
+        Request::RenderPreview { spec, .. } => {
+            assert_eq!(spec.variations, vec![("wght".to_string(), 400.0)]);
+        }
+        other => panic!("expected RenderPreview, got {other:?}"),
+    }
+
+    ui.harness
+        .query_by_value("Custom")
+        .expect("instance picker")
+        .click();
+    ui.harness.run_steps(3);
+    ui.harness
+        .get_by_role_and_label(Role::Button, "Bold")
+        .click();
+    ui.harness.run_steps(3);
+    match ui.next_request() {
+        Request::RenderPreview { spec, .. } => {
+            assert_eq!(spec.variations, vec![("wght".to_string(), 700.0)]);
+        }
+        other => panic!("expected RenderPreview after Bold, got {other:?}"),
+    }
+
+    ui.harness
+        .get_by_role_and_label(Role::Button, "Reset axes")
+        .click();
+    ui.harness.run_steps(3);
+    match ui.next_request() {
+        Request::RenderPreview { spec, .. } => {
+            assert_eq!(spec.variations, vec![("wght".to_string(), 400.0)]);
+        }
+        other => panic!("expected RenderPreview after reset, got {other:?}"),
+    }
+    assert!(ui.harness.query_by_value("Custom").is_some());
 }

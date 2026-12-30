@@ -7,6 +7,10 @@ action-scan = Scan fonts
 action-scanning = Scanning…
 
 language-label = Language
+theme-label = Theme
+theme-system = System
+theme-light = Light
+theme-dark = Dark
 
 search-placeholder = Search fonts…
 filter-format = Format
@@ -48,10 +52,17 @@ detail-diagnostics = Problems found:
 detail-unknown = —
 
 preview-title = Preview
-preview-sample = Sample text
+preview-presets = Sample
+preview-preset-sentence = Sentence
+preview-preset-alphabet = Alphabet
+preview-preset-numbers = Numbers
 preview-sample-placeholder = Type text to preview…
 preview-sample-default = The quick brown fox jumps over the lazy dog
+preview-sample-alphabet = ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz
+preview-sample-numbers = 0123456789 !?&,.;:()[]@#$%^&*+-=/
 preview-size = Size
+preview-size-suffix = px
+preview-reset-axes = Reset axes
 preview-empty = Type some text to see a preview
 preview-rendering = Rendering preview…
 preview-alt = Font preview

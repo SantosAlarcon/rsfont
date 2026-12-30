@@ -7,6 +7,10 @@ action-scan = Analizar fuentes
 action-scanning = Analizando…
 
 language-label = Idioma
+theme-label = Tema
+theme-system = Sistema
+theme-light = Claro
+theme-dark = Oscuro
 
 search-placeholder = Buscar fuentes…
 filter-format = Formato
@@ -48,10 +52,17 @@ detail-diagnostics = Problemas encontrados:
 detail-unknown = —
 
 preview-title = Vista previa
-preview-sample = Texto de ejemplo
+preview-presets = Muestra
+preview-preset-sentence = Frase
+preview-preset-alphabet = Alfabeto
+preview-preset-numbers = Números
 preview-sample-placeholder = Escribe un texto para previsualizar…
 preview-sample-default = El veloz murciélago hindú comía feliz cardillo y kiwi
+preview-sample-alphabet = ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz
+preview-sample-numbers = 0123456789 !?&,.;:()[]@#$%^&*+-=/
 preview-size = Tamaño
+preview-size-suffix = px
+preview-reset-axes = Restablecer ejes
 preview-empty = Escribe un texto para ver la vista previa
 preview-rendering = Renderizando la vista previa…
 preview-alt = Vista previa de la fuente

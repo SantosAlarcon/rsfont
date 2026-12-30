@@ -16,6 +16,7 @@ use rsfont_core::{
 use rsfont_infra::{PreviewError, PreviewImage, PreviewSpec};
 
 use crate::i18n::{self, Language};
+use crate::theme::{self, ThemeMode};
 use crate::worker::{Request, Response, Snapshot, WorkerHandle};
 
 const FORMATS: [FontFormat; 5] = [
@@ -198,6 +199,42 @@ impl PreviewIssue {
     }
 }
 
+/// Source of the specimen text; only the localized default follows a
+/// language switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum SamplePreset {
+    #[default]
+    Sentence,
+    Alphabet,
+    Numbers,
+    Custom,
+}
+
+impl SamplePreset {
+    /// Localized button label.
+    fn label(self, lang: Language) -> String {
+        i18n::text(
+            lang,
+            match self {
+                Self::Sentence => "preview-preset-sentence",
+                Self::Alphabet => "preview-preset-alphabet",
+                Self::Numbers => "preview-preset-numbers",
+                Self::Custom => "preview-presets",
+            },
+        )
+    }
+
+    /// Text rendered for this preset in `lang`.
+    fn text(self, lang: Language) -> String {
+        match self {
+            Self::Sentence => i18n::text(lang, "preview-sample-default"),
+            Self::Alphabet => i18n::text(lang, "preview-sample-alphabet"),
+            Self::Numbers => i18n::text(lang, "preview-sample-numbers"),
+            Self::Custom => String::new(),
+        }
+    }
+}
+
 /// State of the font preview section. The rendered pixels live in a worker
 /// owned texture; only ids and structured errors stay on this side.
 #[derive(Default)]
@@ -206,9 +243,8 @@ struct PreviewState {
     face_key: Option<FaceKey>,
     /// Sample text; seeded from the locale default on first selection.
     text: Option<String>,
-    /// True while `text` still equals the locale default, so switching
-    /// language can swap it for the new locale's default.
-    text_is_default: bool,
+    /// Active sample preset, used to relocalize the default on language switch.
+    preset: SamplePreset,
     /// Requested em size in pixels.
     size: f32,
     /// Variation coordinates sent with every render request.
@@ -231,7 +267,8 @@ struct PreviewState {
 }
 
 impl PreviewState {
-    const DEFAULT_SIZE: f32 = 36.0;
+    /// Large enough to judge letterforms at a glance (specimen-first preview).
+    const DEFAULT_SIZE: f32 = 52.0;
 }
 
 /// Status bar content. Stored structurally so switching language re-renders
@@ -320,6 +357,7 @@ impl Status {
 pub struct RsFontApp {
     worker: WorkerHandle,
     lang: Language,
+    theme_mode: ThemeMode,
     search: String,
     format_filter: Option<FontFormat>,
     variable_only: bool,
@@ -347,6 +385,7 @@ impl RsFontApp {
         let mut app = Self {
             worker,
             lang: Language::default(),
+            theme_mode: ThemeMode::System,
             search: String::new(),
             format_filter: None,
             variable_only: false,
@@ -621,6 +660,7 @@ impl RsFontApp {
         let scanning = self.pending_scan;
         let mut start_scan = false;
         let mut chosen_language = None;
+        let mut chosen_theme = None;
 
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -633,10 +673,9 @@ impl RsFontApp {
             } else {
                 i18n::text(lang, "action-scan")
             };
-            if ui
-                .add_enabled(!scanning, egui::Button::new(scan_label))
-                .clicked()
-            {
+            let ctx = ui.ctx().clone();
+            let scan_button = theme::primary_button(&ctx, scan_label);
+            if ui.add_enabled(!scanning, scan_button).clicked() {
                 start_scan = true;
             }
             if scanning {
@@ -653,16 +692,30 @@ impl RsFontApp {
                     }
                 }
                 ui.label(RichText::new(i18n::text(lang, "language-label")).weak());
+                ui.separator();
+                for mode in ThemeMode::ALL.into_iter().rev() {
+                    if ui
+                        .selectable_label(self.theme_mode == mode, mode.label(lang))
+                        .clicked()
+                    {
+                        chosen_theme = Some(mode);
+                    }
+                }
+                ui.label(RichText::new(i18n::text(lang, "theme-label")).weak());
             });
         });
         ui.add_space(6.0);
 
+        if let Some(mode) = chosen_theme {
+            self.theme_mode = mode;
+            mode.apply(ui.ctx());
+        }
         if let Some(language) = chosen_language {
             self.lang = language;
             // Keep an untouched default sample in sync with the language.
-            if self.preview.text_is_default {
+            if self.preview.preset == SamplePreset::Sentence {
                 if let Some(text) = &mut self.preview.text {
-                    *text = i18n::text(language, "preview-sample-default");
+                    *text = SamplePreset::Sentence.text(language);
                 }
                 self.request_preview();
             }
@@ -855,14 +908,14 @@ impl RsFontApp {
             .id_salt("details_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_space(8.0);
+                ui.add_space(4.0);
                 face_header(ui, &face, lang);
-                ui.add_space(8.0);
+                ui.add_space(4.0);
                 self.preview_section(ui, &face);
-                ui.add_space(10.0);
+                ui.add_space(6.0);
                 ui.separator();
                 face_metadata(ui, &face, lang);
-                ui.add_space(10.0);
+                ui.add_space(6.0);
                 ui.separator();
                 self.install_section(ui, &face, &installs, &mut install_target);
             });
@@ -892,7 +945,13 @@ impl RsFontApp {
         });
         ui.add_space(4.0);
 
-        self.preview_image(ui, lang);
+        theme::specimen_frame(ui.ctx()).show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("preview_specimen")
+                .max_height(96.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| self.preview_image(ui, lang));
+        });
         if let Some(issue) = &self.preview.issue {
             ui.label(
                 RichText::new(issue.message(lang))
@@ -933,21 +992,35 @@ impl RsFontApp {
         self.preview.texture = None;
         self.preview.texture_id = 0;
         if self.preview.text.is_none() {
-            self.preview.text = Some(i18n::text(self.lang, "preview-sample-default"));
-            self.preview.text_is_default = true;
+            self.preview.text = Some(SamplePreset::Sentence.text(self.lang));
+            self.preview.preset = SamplePreset::Sentence;
         }
         true
     }
 
-    /// Sample text field and size slider; returns true when either changed.
+    /// Preset picker, sample text field and size slider; returns true when
+    /// any of them changed.
     fn preview_text_controls(&mut self, ui: &mut egui::Ui, lang: Language) -> bool {
         let mut changed = false;
 
-        ui.label(
-            RichText::new(i18n::text(lang, "preview-sample"))
-                .weak()
-                .small(),
-        );
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(i18n::text(lang, "preview-presets"))
+                    .weak()
+                    .small(),
+            );
+            for preset in [
+                SamplePreset::Sentence,
+                SamplePreset::Alphabet,
+                SamplePreset::Numbers,
+            ] {
+                if ui.small_button(preset.label(lang)).clicked() {
+                    self.preview.preset = preset;
+                    self.preview.text = Some(preset.text(lang));
+                    changed = true;
+                }
+            }
+        });
         let mut text = self.preview.text.clone().unwrap_or_default();
         let text_response = ui.add(
             egui::TextEdit::multiline(&mut text)
@@ -957,7 +1030,7 @@ impl RsFontApp {
         );
         if text_response.changed() {
             self.preview.text = Some(text);
-            self.preview.text_is_default = false;
+            self.preview.preset = SamplePreset::Custom;
             changed = true;
         }
 
@@ -968,7 +1041,7 @@ impl RsFontApp {
                 .text(i18n::text(lang, "preview-size"))
                 .step_by(1.0)
                 .fixed_decimals(0)
-                .suffix(" px"),
+                .suffix(format!(" {}", i18n::text(lang, "preview-size-suffix"))),
         );
         if size_response.changed() {
             self.preview.size = size;
@@ -991,7 +1064,28 @@ impl RsFontApp {
         let mut changed = false;
 
         ui.add_space(6.0);
-        ui.label(RichText::new(i18n::text(lang, "preview-axes")).strong());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(i18n::text(lang, "preview-axes")).strong());
+            let at_defaults = self.preview.instance.is_none()
+                && face.metadata.axes.iter().all(|axis| {
+                    self.preview
+                        .variations
+                        .iter()
+                        .find(|(tag, _)| tag == &axis.tag)
+                        .is_some_and(|(_, value)| (value - axis.default_value).abs() < 0.0001)
+                });
+            let reset = egui::Button::new(i18n::text(lang, "preview-reset-axes")).small();
+            if ui.add_enabled(!at_defaults, reset).clicked() {
+                self.preview.variations = face
+                    .metadata
+                    .axes
+                    .iter()
+                    .map(|axis| (axis.tag.clone(), axis.default_value))
+                    .collect();
+                self.preview.instance = None;
+                changed = true;
+            }
+        });
         for axis in &face.metadata.axes {
             let Some(index) = self
                 .preview

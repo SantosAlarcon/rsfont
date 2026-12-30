@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use eframe::egui;
 use rsfont::app::RsFontApp;
+use rsfont::theme::{self, ThemeMode};
 use rsfont_app::RsFontService;
 use rsfont_core::PlatformPaths;
 use rsfont_infra::{
@@ -52,6 +53,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "RsFont",
         options,
         Box::new(move |cc| {
+            theme::configure(&cc.egui_ctx, ThemeMode::System);
             let app = RsFontApp::spawn(service, cc.egui_ctx.clone())
                 .map_err(|error| format!("could not start background worker: {error}"))?;
             Ok(Box::new(app))
